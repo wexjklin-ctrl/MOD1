@@ -650,23 +650,20 @@ bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd) {
         }
     }
     {   // regression guard (servers: a returning chunk arrives bare for a moment and its buildings follow later): when a rescan of a chunk
-        // with stored data suddenly looks lower or very different without anything rising, keep the stored columns and look again soon.
-        // If it stays like that for 30 s the change is real (demolished) and is accepted.
-        int lowered = 0, raised = 0, diff = 0;
+        // with stored data shows many columns much LOWER than stored, keep the stored columns and look again soon. Only lowering counts:
+        // new flat things (roads, floors) change colours but never lower anything, so they are applied at once.
+        // If it stays lower for 15 s the change is real (demolished) and is accepted.
+        int  lowered = 0;
         bool drop[256] = {};
         for (int idx = 0; idx < 256; ++idx) {
             if (!okc[idx] || cd.color[idx] == 0) continue;
-            if (nh[idx] > cd.height[idx]) ++raised;
-            if (ncol[idx] != cd.color[idx] || nh[idx] != cd.height[idx]) ++diff;
-            if (nh[idx] + 2 < cd.height[idx]) { ++lowered; drop[idx] = true; }
+            if (nh[idx] + 3 < cd.height[idx]) { ++lowered; drop[idx] = true; }
         }
-        bool suspect = lowered >= 4 || (diff >= 32 && raised == 0);
-        if (suspect) {
+        if (lowered >= 8) {
             if (cd.suspectSince == 0) cd.suspectSince = gFrame;
-            if (gFrame - cd.suspectSince < 1800) {
-                for (int idx = 0; idx < 256; ++idx)
-                    if (okc[idx] && cd.color[idx] != 0 && (drop[idx] || (lowered < 4 && (ncol[idx] != cd.color[idx] || nh[idx] != cd.height[idx])))) okc[idx] = false;
-            } else cd.suspectSince = 0; // stayed like that: accept
+            if (gFrame - cd.suspectSince < 900) {
+                for (int idx = 0; idx < 256; ++idx) if (drop[idx]) okc[idx] = false;
+            } else cd.suspectSince = 0; // stayed lower: accept
         } else cd.suspectSince = 0;
     }
     {   // sparse wall storage: one rebuild per chunk, only when some profile really changed
