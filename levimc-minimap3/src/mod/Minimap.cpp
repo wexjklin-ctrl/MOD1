@@ -94,7 +94,9 @@ struct ChunkData {
     uint64_t                  lastTry  = 0;
     uint8_t                   partial  = 0; // scans that found the chunk only partly loaded
     uint8_t                   lastNok  = 0; // columns found by the previous partial scan (retry only while this grows)
-    uint64_t                  suspectSince = 0; // frame when a rescan first looked like a regression (stored buildings missing); 0 = none
+    void*                     lastLc = nullptr;     // client chunk object seen by the last scan (changes when the server re-sends the chunk)
+    uint64_t                  settleStart = 0;      // first sight of a chunk that already has stored data: the server sends the OLD landscape first, changes follow
+    uint8_t                   earlyLeft = 0;        // quick follow-up scans of a brand new chunk (catch the changes that arrive after the first data)
 };
 
 inline bool colsKnown(uint32_t const* c) { int n = 0; for (int q = 0; q < 256; ++q) n += c[q] != 0; return n >= 200; }
@@ -611,12 +613,26 @@ bool scanColumn(::BlockSource& region, int x, int z, uint32_t& col, int16_t& h, 
 void markDirty(int cx, int cz);
 
 void fileLog(std::string const& m);
-bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd, bool farChunk = false) {
+bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd) {
     ::BlockPos probe{cx * 16 + 8, 64, cz * 16 + 8};
     if (!region.getChunkAt(probe)) return false;
     bool    changed = false;
     int     minH    = region.getMinHeight();
     ::LevelChunk* lc = region.getChunkAt(probe);
+    // Servers deliver the old landscape first and the changes (roads, buildings) afterwards. A chunk with stored data is therefore not trusted for
+    // 20 s after the client (re)received it: differing columns keep the stored values, the chunk is rescanned every 4 s, and the scan after the
+    // 20 s is accepted as the truth. A chunk without stored data is shown at once and rescanned a few times soon to pick up the changes.
+    {
+        bool hasStored = false;
+        for (int q = 0; q < 256; ++q) if (cd.color[q]) { hasStored = true; break; }
+        if (cd.lastLc != static_cast<void*>(lc)) {
+            cd.lastLc      = static_cast<void*>(lc);
+            cd.settleStart = hasStored ? gFrame : 0;
+            cd.earlyLeft   = hasStored ? 0 : 3;
+        }
+    }
+    bool settling = false;
+    if (cd.settleStart) { if (gFrame - cd.settleStart < 1200) settling = true; else cd.settleStart = 0; }
     // pass 1: colour + height of every column (cheap)
     uint32_t cols[256]; int16_t hs[256]; bool ok[256];
     for (int lz = 0; lz < 16; ++lz)
@@ -650,42 +666,27 @@ bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd, bool farChu
             okc[idx] = true; ncol[idx] = col; nh[idx] = h;
         }
     }
-    {   // downgrade guard: a rescan must never silently make stored columns LOWER. Servers deliver a chunk bare for a moment and the client
-        // drops parts of far chunks while it unloads them, so a lower reading is often not real (roads, buildings "vanish" on a second pass).
-        //  - far chunks (> 6 chunks away): lowered columns are ignored, the stored ones stay;
-        //  - near chunks: lowered columns are held and rechecked every 2 s; if they stay lower for 15 s the change is real and accepted.
-        // Raised columns and colour changes at the same height (new roads, floors) are applied at once.
-        int  lowered = 0, sameDiff = 0, raisedN = 0, exLow = -1, exSame = -1;
-        bool drop[256] = {};
+    {   // differences between this scan and the stored map (diagnostics) and the settle rule above
+        int lowered = 0, sameDiff = 0, raisedN = 0, exAny = -1, held = 0;
         for (int idx = 0; idx < 256; ++idx) {
             if (!okc[idx] || cd.color[idx] == 0) continue;
-            if (nh[idx] < cd.height[idx]) { ++lowered; drop[idx] = true; if (exLow < 0) exLow = idx; }
-            else if (nh[idx] > cd.height[idx]) ++raisedN;
-            else if (ncol[idx] != cd.color[idx]) { ++sameDiff; if (exSame < 0) exSame = idx; }
+            bool d = false;
+            if (nh[idx] < cd.height[idx]) { ++lowered; d = true; }
+            else if (nh[idx] > cd.height[idx]) { ++raisedN; d = true; }
+            else if (ncol[idx] != cd.color[idx]) { ++sameDiff; d = true; }
+            if (d) { if (exAny < 0) exAny = idx; if (settling) { okc[idx] = false; ++held; } }
         }
-        // diagnostics for "old landscape shows again": what does the client's chunk really contain where the stored map differs?
         static uint64_t sDiagFrame = 0; static int sDiagN = 0;
         if (gFrame - sDiagFrame > 600) { sDiagFrame = gFrame; sDiagN = 0; } // at most 12 lines per 10 s
-        if ((lowered > 0 || sameDiff >= 4) && sDiagN < 12) {
+        if (exAny >= 0 && (lowered + sameDiff + raisedN) >= 4 && sDiagN < 12) {
             ++sDiagN;
-            int ex = lowered > 0 ? exLow : exSame;
-            int x = cx * 16 + (ex & 15), z = cz * 16 + (ex >> 4);
+            int x = cx * 16 + (exAny & 15), z = cz * 16 + (exAny >> 4);
             auto nm = [&](int y) { try { return std::string(region.getBlock(::BlockPos{x, y, z}).getTypeName()); } catch (...) { return std::string("?"); } };
             char b[420];
-            std::snprintf(b, sizeof(b), "scandiff: chunk %d,%d far=%d wasScanned=%d lowered=%d sameHeightColourDiff=%d raised=%d; example column %d,%d: stored h=%d new h=%d; blocks new top '%s', above '%s', 2 above '%s'",
-                          cx, cz, int(farChunk), int(cd.scanned), lowered, sameDiff, raisedN, x, z, int(cd.height[ex]), int(nh[ex]),
-                          nm(nh[ex]).c_str(), nm(nh[ex] + 1).c_str(), nm(nh[ex] + 2).c_str());
+            std::snprintf(b, sizeof(b), "scandiff: chunk %d,%d settling=%d held=%d lowered=%d sameHeightColourDiff=%d raised=%d; example %d,%d: stored h=%d new h=%d, new top '%s', above '%s'",
+                          cx, cz, int(settling), held, lowered, sameDiff, raisedN, x, z, int(cd.height[exAny]), int(nh[exAny]), nm(nh[exAny]).c_str(), nm(nh[exAny] + 1).c_str());
             fileLog(std::string(b));
         }
-        if (lowered > 0) {
-            if (farChunk) {
-                for (int idx = 0; idx < 256; ++idx) if (drop[idx]) okc[idx] = false;
-            } else {
-                if (cd.suspectSince == 0) cd.suspectSince = gFrame;
-                if (gFrame - cd.suspectSince < 900) { for (int idx = 0; idx < 256; ++idx) if (drop[idx]) okc[idx] = false; }
-                else cd.suspectSince = 0; // stayed lower for 15 s: accept
-            }
-        } else cd.suspectSince = 0;
     }
     {   // sparse wall storage: one rebuild per chunk, only when some profile really changed
         bool wch[256];
@@ -709,6 +710,7 @@ bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd, bool farChu
         cd.lastNok = uint8_t(std::min(nok, 255));
     }
     cd.lastScan = gFrame;
+    if (cd.earlyLeft) --cd.earlyLeft;
     {
         bool any = false;
         any = colsKnown(cd.color.data());
@@ -780,10 +782,10 @@ void updateCache(::BlockSource& region, int px, int pz) {
             }
             auto& cd = *cdp;
             if ((pass == 0) == cd.scanned) continue;
-            bool need = cd.scanned ? (gFrame - cd.lastScan >= (cd.suspectSince ? 120u : (dx * dx + dz * dz <= 36 ? 600u : 3600u))) : (gFrame - cd.lastTry >= (cd.partial ? 24u : 8u) || cd.lastTry == 0);
+            bool need = cd.scanned ? (gFrame - cd.lastScan >= (cd.settleStart ? 240u : cd.earlyLeft ? 300u : (dx * dx + dz * dz <= 36 ? 600u : 3600u))) : (gFrame - cd.lastTry >= (cd.partial ? 24u : 8u) || cd.lastTry == 0);
             if (!need) continue;
             cd.lastTry = gFrame;
-            if (scanChunk(region, cx, cz, cd, dx * dx + dz * dz > 36)) --budget;
+            if (scanChunk(region, cx, cz, cd)) --budget;
         }
 }
 
