@@ -743,6 +743,27 @@ std::vector<std::pair<int, int>> const& chunkOffsets() {
 enum Sec { S_LOAD, S_SCAN, S_REGIONS, S_GOV, S_TILE, S_FOG, S_UPLOAD, S_EVICT, S_COUNT };
 constexpr char const* kSecName[S_COUNT] = {"load", "scan", "regions", "governor", "tiles", "fog", "upload", "evict"};
 double gSecSum[S_COUNT] = {}, gSecMax[S_COUNT] = {};
+// Every background thread of the mod registers here: low priority so the game's own chunk/mesh threads always win the CPU, and the CPU time of
+// all mod threads is measured (logged as 'cpu:').
+std::mutex          gThrMx;
+std::vector<HANDLE> gModThreads;
+void registerModThread(int prio) {
+    SetThreadPriority(GetCurrentThread(), prio);
+    HANDLE h = nullptr;
+    if (DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &h, 0, FALSE, DUPLICATE_SAME_ACCESS) && h) {
+        std::lock_guard<std::mutex> lk(gThrMx);
+        gModThreads.push_back(h);
+    }
+}
+double modThreadsCpuSeconds() {
+    std::lock_guard<std::mutex> lk(gThrMx);
+    double t = 0;
+    for (HANDLE h : gModThreads) {
+        FILETIME c, e, k, u;
+        if (GetThreadTimes(h, &c, &e, &k, &u)) t += (double(((uint64_t)k.dwHighDateTime << 32) | k.dwLowDateTime) + double(((uint64_t)u.dwHighDateTime << 32) | u.dwLowDateTime)) / 1e7;
+    }
+    return t;
+}
 struct SecTimer {
     Sec            s_;
     LARGE_INTEGER  t0_;
@@ -968,6 +989,7 @@ struct Saver {
 Saver gSaver;
 
 void saverMain() {
+    registerModThread(THREAD_PRIORITY_BELOW_NORMAL);
     for (;;) {
         SaveJob j;
         {
@@ -1107,6 +1129,7 @@ std::atomic<bool>       gMigBusy{false}, gMigDone{false};
 std::atomic<int64_t>    gMigKey{INT64_MIN};
 
 void migMain() {
+    registerModThread(THREAD_PRIORITY_LOWEST);
     for (;;) {
         int rx, rz;
         {
@@ -1159,6 +1182,7 @@ IdxResult           gIdxRes;
 std::atomic<bool>   gIndexReady{false}, gIdxBusy{false}, gIdxDone{false};
 
 void loaderMain() {
+    registerModThread(THREAD_PRIORITY_BELOW_NORMAL);
     for (;;) {
         std::pair<int, int> r;
         {
@@ -1270,6 +1294,7 @@ void loadWorld() {
     gIndexReady = false; gIdxDone = false; gIdxBusy = true;
     std::filesystem::path wd = worldDir();
     std::thread([wd] {
+        registerModThread(THREAD_PRIORITY_LOWEST);
         IdxResult             r;
         std::error_code       ec;
         std::vector<int64_t>  batch;
@@ -2573,7 +2598,7 @@ bool runJob(Job const& j, Baked& res, std::vector<uint32_t>& px) {
 }
 
 void workerMain() {
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    registerModThread(THREAD_PRIORITY_BELOW_NORMAL);
     for (;;) {
         int idx = -1;
         Job job;
@@ -2651,7 +2676,7 @@ bool bakeTilePixels(int ti, int tj, uint64_t epoch, std::vector<uint32_t>& out) 
 }
 
 void tileWorkerMain() {
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    registerModThread(THREAD_PRIORITY_LOWEST);
     for (;;) {
         TileJob job;
         {
@@ -2688,7 +2713,7 @@ void startTileWorker() {
     gTileStarted = true;
     gTileStop    = false;
     unsigned hc = std::thread::hardware_concurrency();
-    int      n  = std::clamp(int(hc) / 2, 2, 4); // parallel baking: tiles are independent
+    int      n  = std::clamp(int(hc) / 4, 2, 3); // parallel baking: tiles are independent; few threads at the lowest priority so the game's chunk meshing keeps the CPU
     for (int i = 0; i < n; ++i) gTileThreads.emplace_back(tileWorkerMain);
 }
 
@@ -3809,6 +3834,7 @@ bool                    gFogStop = false, gFogStarted = false;
 uint64_t                gFogStamp = 0;
 
 void fogWorkerMain() {
+    registerModThread(THREAD_PRIORITY_BELOW_NORMAL);
     for (;;) {
         FogView* v = nullptr;
         FogJob   job;
@@ -4046,6 +4072,19 @@ void memoryGovernor() {
         if (gRegionCap < 12) ++gRegionCap;
         if (gTexCap < 56) gTexCap += 4;
         if (gPxCap < 48) gPxCap += 3;
+    }
+    if (gFrame % 600 == 0) {
+        static double sPrevMod = 0, sPrevProc = 0; static uint64_t sPrevTick = 0;
+        FILETIME c, e, k, u; GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u);
+        double proc = (double(((uint64_t)k.dwHighDateTime << 32) | k.dwLowDateTime) + double(((uint64_t)u.dwHighDateTime << 32) | u.dwLowDateTime)) / 1e7;
+        double mod = modThreadsCpuSeconds(); uint64_t tick = GetTickCount64();
+        if (sPrevTick) {
+            double wall = double(tick - sPrevTick) / 1000.0;
+            char cb[200];
+            std::snprintf(cb, sizeof(cb), "cpu: mod background threads %.2f cores, whole process %.2f cores (over %.1f s)", (mod - sPrevMod) / wall, (proc - sPrevProc) / wall, wall);
+            DioramaMod::getInstance().getSelf().getLogger().info(std::string(cb)); fileLog(std::string(cb));
+        }
+        sPrevMod = mod; sPrevProc = proc; sPrevTick = tick;
     }
     if (gFrame % 600 == 0) {
         char b[260];
