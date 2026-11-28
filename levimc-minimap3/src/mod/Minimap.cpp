@@ -610,7 +610,7 @@ bool scanColumn(::BlockSource& region, int x, int z, uint32_t& col, int16_t& h, 
 
 void markDirty(int cx, int cz);
 
-bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd, bool far = false) {
+bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd, bool farChunk = false) {
     ::BlockPos probe{cx * 16 + 8, 64, cz * 16 + 8};
     if (!region.getChunkAt(probe)) return false;
     bool    changed = false;
@@ -661,7 +661,7 @@ bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd, bool far = 
             if (nh[idx] < cd.height[idx]) { ++lowered; drop[idx] = true; }
         }
         if (lowered > 0) {
-            if (far) {
+            if (farChunk) {
                 for (int idx = 0; idx < 256; ++idx) if (drop[idx]) okc[idx] = false;
             } else {
                 if (cd.suspectSince == 0) cd.suspectSince = gFrame;
