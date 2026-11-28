@@ -610,7 +610,7 @@ bool scanColumn(::BlockSource& region, int x, int z, uint32_t& col, int16_t& h, 
 
 void markDirty(int cx, int cz);
 
-bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd) {
+bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd, bool far = false) {
     ::BlockPos probe{cx * 16 + 8, 64, cz * 16 + 8};
     if (!region.getChunkAt(probe)) return false;
     bool    changed = false;
@@ -649,21 +649,25 @@ bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd) {
             okc[idx] = true; ncol[idx] = col; nh[idx] = h;
         }
     }
-    {   // regression guard (servers: a returning chunk arrives bare for a moment and its buildings follow later): when a rescan of a chunk
-        // with stored data shows many columns much LOWER than stored, keep the stored columns and look again soon. Only lowering counts:
-        // new flat things (roads, floors) change colours but never lower anything, so they are applied at once.
-        // If it stays lower for 15 s the change is real (demolished) and is accepted.
+    {   // downgrade guard: a rescan must never silently make stored columns LOWER. Servers deliver a chunk bare for a moment and the client
+        // drops parts of far chunks while it unloads them, so a lower reading is often not real (roads, buildings "vanish" on a second pass).
+        //  - far chunks (> 6 chunks away): lowered columns are ignored, the stored ones stay;
+        //  - near chunks: lowered columns are held and rechecked every 2 s; if they stay lower for 15 s the change is real and accepted.
+        // Raised columns and colour changes at the same height (new roads, floors) are applied at once.
         int  lowered = 0;
         bool drop[256] = {};
         for (int idx = 0; idx < 256; ++idx) {
             if (!okc[idx] || cd.color[idx] == 0) continue;
-            if (nh[idx] + 3 < cd.height[idx]) { ++lowered; drop[idx] = true; }
+            if (nh[idx] < cd.height[idx]) { ++lowered; drop[idx] = true; }
         }
-        if (lowered >= 8) {
-            if (cd.suspectSince == 0) cd.suspectSince = gFrame;
-            if (gFrame - cd.suspectSince < 900) {
+        if (lowered > 0) {
+            if (far) {
                 for (int idx = 0; idx < 256; ++idx) if (drop[idx]) okc[idx] = false;
-            } else cd.suspectSince = 0; // stayed lower: accept
+            } else {
+                if (cd.suspectSince == 0) cd.suspectSince = gFrame;
+                if (gFrame - cd.suspectSince < 900) { for (int idx = 0; idx < 256; ++idx) if (drop[idx]) okc[idx] = false; }
+                else cd.suspectSince = 0; // stayed lower for 15 s: accept
+            }
         } else cd.suspectSince = 0;
     }
     {   // sparse wall storage: one rebuild per chunk, only when some profile really changed
@@ -762,7 +766,7 @@ void updateCache(::BlockSource& region, int px, int pz) {
             bool need = cd.scanned ? (gFrame - cd.lastScan >= (cd.suspectSince ? 120u : (dx * dx + dz * dz <= 36 ? 600u : 3600u))) : (gFrame - cd.lastTry >= (cd.partial ? 24u : 8u) || cd.lastTry == 0);
             if (!need) continue;
             cd.lastTry = gFrame;
-            if (scanChunk(region, cx, cz, cd)) --budget;
+            if (scanChunk(region, cx, cz, cd, dx * dx + dz * dz > 36)) --budget;
         }
 }
 
