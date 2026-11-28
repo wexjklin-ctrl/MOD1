@@ -610,6 +610,7 @@ bool scanColumn(::BlockSource& region, int x, int z, uint32_t& col, int16_t& h, 
 
 void markDirty(int cx, int cz);
 
+void fileLog(std::string const& m);
 bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd, bool farChunk = false) {
     ::BlockPos probe{cx * 16 + 8, 64, cz * 16 + 8};
     if (!region.getChunkAt(probe)) return false;
@@ -654,11 +655,27 @@ bool scanChunk(::BlockSource& region, int cx, int cz, ChunkData& cd, bool farChu
         //  - far chunks (> 6 chunks away): lowered columns are ignored, the stored ones stay;
         //  - near chunks: lowered columns are held and rechecked every 2 s; if they stay lower for 15 s the change is real and accepted.
         // Raised columns and colour changes at the same height (new roads, floors) are applied at once.
-        int  lowered = 0;
+        int  lowered = 0, sameDiff = 0, raisedN = 0, exLow = -1, exSame = -1;
         bool drop[256] = {};
         for (int idx = 0; idx < 256; ++idx) {
             if (!okc[idx] || cd.color[idx] == 0) continue;
-            if (nh[idx] < cd.height[idx]) { ++lowered; drop[idx] = true; }
+            if (nh[idx] < cd.height[idx]) { ++lowered; drop[idx] = true; if (exLow < 0) exLow = idx; }
+            else if (nh[idx] > cd.height[idx]) ++raisedN;
+            else if (ncol[idx] != cd.color[idx]) { ++sameDiff; if (exSame < 0) exSame = idx; }
+        }
+        // diagnostics for "old landscape shows again": what does the client's chunk really contain where the stored map differs?
+        static uint64_t sDiagFrame = 0; static int sDiagN = 0;
+        if (gFrame - sDiagFrame > 600) { sDiagFrame = gFrame; sDiagN = 0; } // at most 12 lines per 10 s
+        if ((lowered > 0 || sameDiff >= 4) && sDiagN < 12) {
+            ++sDiagN;
+            int ex = lowered > 0 ? exLow : exSame;
+            int x = cx * 16 + (ex & 15), z = cz * 16 + (ex >> 4);
+            auto nm = [&](int y) { try { return std::string(region.getBlock(::BlockPos{x, y, z}).getTypeName()); } catch (...) { return std::string("?"); } };
+            char b[420];
+            std::snprintf(b, sizeof(b), "scandiff: chunk %d,%d far=%d wasScanned=%d lowered=%d sameHeightColourDiff=%d raised=%d; example column %d,%d: stored h=%d new h=%d; blocks new top '%s', above '%s', 2 above '%s'",
+                          cx, cz, int(farChunk), int(cd.scanned), lowered, sameDiff, raisedN, x, z, int(cd.height[ex]), int(nh[ex]),
+                          nm(nh[ex]).c_str(), nm(nh[ex] + 1).c_str(), nm(nh[ex] + 2).c_str());
+            fileLog(std::string(b));
         }
         if (lowered > 0) {
             if (farChunk) {
