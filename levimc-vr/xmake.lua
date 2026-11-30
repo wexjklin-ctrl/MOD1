@@ -49,3 +49,4 @@ target("vr")
     add_headerfiles("src/**.h")
     add_files("src/**.cpp")
     add_includedirs("src")
+-- ci: rebuild with configure log
