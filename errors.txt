@@ -1,0 +1,65 @@
+118-[0m[2m> checking for c snippet(find_package/openxr-sdk)[0m
+119-[0mchecking for openxr-sdk ... [38;5;1;1mno[0m
+120:[0m[1;38;5;3;1mnote: [0mthe following packages were not found in any repository (check if they are spelled correctly):[0m
+121:[0m[1;38;5;1;1merror: [0munable to parse semver '1.21.3.01'[0m
+===== TAIL =====
+[0mchecking for xmake::nlohmann_json ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(nlohmann_json)[0m
+[0m[2m> checking for c snippet(find_package/nlohmann_json)[0m
+[0mchecking for nlohmann_json ... [38;5;1;1mno[0m
+[0mchecking for xmake::rapidjson ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(rapidjson)[0m
+[0m[2m> checking for c snippet(find_package/rapidjson)[0m
+[0mchecking for rapidjson ... [38;5;1;1mno[0m
+[0mchecking for xmake::debug_assert ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(debug_assert)[0m
+[0m[2m> checking for c snippet(find_package/debug_assert)[0m
+[0mchecking for debug_assert ... [38;5;1;1mno[0m
+[0mchecking for xmake::type_safe ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(type_safe)[0m
+[0m[2m> checking for c snippet(find_package/type_safe)[0m
+[0mchecking for type_safe ... [38;5;1;1mno[0m
+[0mchecking for xmake::pcg_cpp ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(pcg_cpp)[0m
+[0m[2m> checking for c snippet(find_package/pcg_cpp)[0m
+[0mchecking for pcg_cpp ... [38;5;1;1mno[0m
+[0mchecking for xmake::pfr ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(pfr)[0m
+[0m[2m> checking for c snippet(find_package/pfr)[0m
+[0mchecking for pfr ... [38;5;1;1mno[0m
+[0mchecking for xmake::symbolprovider ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(symbolprovider)[0m
+[0m[2m> checking for c snippet(find_package/symbolprovider)[0m
+[0mchecking for symbolprovider ... [38;5;1;1mno[0m
+[0mchecking for xmake::parallel-hashmap ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(parallel-hashmap)[0m
+[0m[2m> checking for c snippet(find_package/parallel-hashmap)[0m
+[0mchecking for parallel-hashmap ... [38;5;1;1mno[0m
+[0mchecking for xmake::concurrentqueue ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(concurrentqueue)[0m
+[0m[2m> checking for c snippet(find_package/concurrentqueue)[0m
+[0mchecking for concurrentqueue ... [38;5;1;1mno[0m
+[0mchecking for xmake::stb ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(stb)[0m
+[0m[2m> checking for c snippet(find_package/stb)[0m
+[0mchecking for stb ... [38;5;1;1mno[0m
+[0mchecking for xmake::prelink ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(prelink)[0m
+[0m[2m> checking for c snippet(find_package/prelink)[0m
+[0mchecking for prelink ... [38;5;1;1mno[0m
+[0mchecking for xmake::bedrockdata ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(bedrockdata)[0m
+[0m[2m> checking for c snippet(find_package/bedrockdata)[0m
+[0mchecking for bedrockdata ... [38;5;1;1mno[0m
+[0mchecking for xmake::levilamina ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(levilamina)[0m
+[0m[2m> checking for c snippet(find_package/levilamina)[0m
+[0mchecking for levilamina ... [38;5;1;1mno[0m
+[0mchecking for levibuildscript ... [38;5;1;1mno[0m
+[0mchecking for levibuildscript ... [38;5;1;1mno[0m
+[0mchecking for xmake::openxr-sdk ... [38;5;1;1mno[0m
+[0m[2m> checking for c links(openxr-sdk)[0m
+[0m[2m> checking for c snippet(find_package/openxr-sdk)[0m
+[0mchecking for openxr-sdk ... [38;5;1;1mno[0m
+[0m[1;38;5;3;1mnote: [0mthe following packages were not found in any repository (check if they are spelled correctly):[0m
+[0m[1;38;5;1;1merror: [0munable to parse semver '1.21.3.01'[0m
