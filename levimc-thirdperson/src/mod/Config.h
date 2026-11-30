@@ -4,18 +4,14 @@
 
 namespace thirdperson {
 
-// Camera parameters that replace the vanilla `minecraft:third_person` preset.
-// Units are blocks. Stored in <mod config dir>/config.ini (key=value, '#' comments).
+// Offsets applied to the vanilla third-person camera (view space, units = blocks).
+// Stored in <mod config dir>/config.ini (key=value, '#' comments).
 struct Config {
-    int   preset        = 1;     // 0 = custom (use values below), 1 = shoulder, 2 = center, 3 = long distance
-    float radius        = 3.2f;  // distance behind the player
-    float viewOffsetX   = 0.65f; // + = camera slides to the right (over-the-shoulder)
-    float viewOffsetY   = 0.15f; // + = camera slides up in view space
-    float entityOffsetX = 0.0f;
-    float entityOffsetY = 0.0f;
-    float entityOffsetZ = 0.0f;
-    bool  overrideFront = false; // also change `minecraft:third_person_front`
-    bool  logPresets    = true;  // log every preset name the game applies (diagnostics)
+    int   preset         = 1;     // 0 = custom (use values below), 1 = shoulder, 2 = center, 3 = long distance
+    float viewOffsetX    = 0.65f; // + = camera slides to the right (over-the-shoulder)
+    float viewOffsetY    = 0.15f; // + = camera slides up
+    float distanceOffset = -0.8f; // + = camera farther from the player, - = closer
+    bool  logCamera      = true;  // write a few diagnostic lines to the log
 };
 
 // Reads (and, if missing, creates) the config file. Never throws.

@@ -19,9 +19,9 @@ bool ThirdPersonMod::load() {
 
 bool ThirdPersonMod::enable() {
     Config cfg = loadConfig(getSelf().getConfigDir());
-    getSelf().getLogger().info("Config: preset=" + std::to_string(cfg.preset) + " radius=" + std::to_string(cfg.radius));
+    getSelf().getLogger().info("Config: preset=" + std::to_string(cfg.preset) + " distance_offset=" + std::to_string(cfg.distanceOffset));
     if (camera::install(cfg)) {
-        getSelf().getLogger().info("Camera preset hook installed. Rejoin the world, then press the perspective button.");
+        getSelf().getLogger().info("Camera preset hook installed. Press the perspective button (F5) to enter third person.");
     } else {
         getSelf().getLogger().error("Could not install camera hook.");
     }
