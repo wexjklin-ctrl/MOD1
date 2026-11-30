@@ -37,20 +37,24 @@ jobs:
 
       - run: xmake repo -u
 
-      - run: xmake f -a x64 -m release -p windows -v --target_type=client -y
+      - name: Configure
+        shell: bash
+        run: |
+          set -o pipefail
+          xmake f -a x64 -m release -p windows -v --target_type=client -y 2>&1 | tee ../build.log
 
       - name: Build
         shell: bash
         run: |
           set -o pipefail
-          xmake -v -y 2>&1 | tee ../build.log
+          xmake -v -y 2>&1 | tee -a ../build.log
 
       - name: Push build log on failure
         if: failure()
         shell: bash
         run: |
           cd ..
-          grep -n -i -B2 -A6 "error" build.log | head -300 > errors.txt || true
+          (grep -n -i -B2 -A6 "error\|fail\|not found\|unknown\|unable" build.log | head -250; echo ===== TAIL =====; tail -60 build.log) > errors.txt || true
           mkdir -p /tmp/l && cp errors.txt /tmp/l/
           git config user.email ci@x; git config user.name ci
           git checkout --orphan build-logs5
