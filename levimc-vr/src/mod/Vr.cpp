@@ -346,6 +346,12 @@ void frame() {
 
 void onPresent() {
     ++gFrames;
+    if (gFrames == 1) log("first Present seen - the hook works.");
+    if (gFrames == 60 || gFrames == 240) {
+        ID3D12CommandQueue* q = nullptr;
+        { std::lock_guard<std::mutex> lk(gQMx); q = gQueue; }
+        log("frame " + std::to_string(gFrames) + ": direct queue captured=" + (q ? "yes" : "NO") + ", stage=" + std::to_string(int(gStage)));
+    }
     if (gStage == Stage::Failed) return;
     if (gStage == Stage::Waiting) {
         if (gFrames < gNextAttempt) return;
@@ -378,6 +384,8 @@ void STDMETHODCALLTYPE execDetour(ID3D12CommandQueue* q, UINT n, ID3D12CommandLi
             (d.Type == D3D12_COMMAND_LIST_TYPE_DIRECT ? gDirectQueues : gOtherQueues).insert(q);
         }
         if (gDirectQueues.count(q)) gQueue = q;
+        static bool seen = false;
+        if (!seen) { seen = true; log("first ExecuteCommandLists seen - the hook works."); }
     }
     gExecOrig(q, n, l);
 }

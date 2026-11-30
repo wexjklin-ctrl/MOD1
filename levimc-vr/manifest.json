@@ -5,5 +5,5 @@
     "type": "native",
     "platform": "${modPlatform}",
     "author": "RZ",
-    "description": "VR for Minecraft Bedrock (client-only, works on servers without mods). Early spike: OpenXR session on the game's Direct3D 12 device."
+    "description": "VR for Minecraft Bedrock (client-only, works on servers without mods). Early spike v0.1.1: OpenXR session on the game's Direct3D 12 device."
 }
