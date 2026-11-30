@@ -42,7 +42,7 @@ LL_TYPE_INSTANCE_HOOK(
 ) {
     origin(camera, a);
 
-    int perspective = this->mClientInstance.get().getOptions().getPlayerViewPerspective();
+    int perspective = this->mClientInstance.getOptions().getPlayerViewPerspective();
     if (gCfg.logCamera && perspective != gLastPerspective) {
         gLastPerspective = perspective;
         log("player view perspective is now " + std::to_string(perspective) + " (0 first, 1 third back, 2 third front)");
