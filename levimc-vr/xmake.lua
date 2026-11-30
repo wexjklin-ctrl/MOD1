@@ -13,7 +13,6 @@ option_end()
 add_requires("levilamina", {configs = {target_type = get_config("target_type")}})
 
 add_requires("levibuildscript")
-add_requires("openxr-sdk")
 
 if not has_config("vs_runtime") then
     set_runtimes("MD")
@@ -41,7 +40,7 @@ target("vr")
         )
         set_toolchains("clang-cl")
     end
-    add_packages("levilamina", "openxr-sdk")
+    add_packages("levilamina")
     add_syslinks("user32", "advapi32", "d3d12", "dxgi")
     set_kind("shared")
     set_languages("c++20")
@@ -49,4 +48,7 @@ target("vr")
     add_headerfiles("src/**.h")
     add_files("src/**.cpp")
     add_includedirs("src")
--- ci: rebuild with configure log
+    -- OpenXR headers + static loader are fetched and built by the workflow into third_party/OpenXR-SDK
+    add_includedirs("third_party/OpenXR-SDK/include")
+    add_linkdirs("third_party/OpenXR-SDK/build/src/loader/Release")
+    add_links("openxr_loader")

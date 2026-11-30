@@ -37,6 +37,16 @@ jobs:
 
       - run: xmake repo -u
 
+      - name: Build OpenXR loader (static)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p third_party
+          git clone --depth 1 https://github.com/KhronosGroup/OpenXR-SDK.git third_party/OpenXR-SDK
+          cmake -S third_party/OpenXR-SDK -B third_party/OpenXR-SDK/build -A x64 -DDYNAMIC_LOADER=OFF -DBUILD_TESTS=OFF -DBUILD_API_LAYERS=OFF -DBUILD_CONFORMANCE_TESTS=OFF 2>&1 | tail -20
+          cmake --build third_party/OpenXR-SDK/build --config Release --target openxr_loader 2>&1 | tail -20
+          find third_party/OpenXR-SDK/build -name "*.lib" | head
+
       - name: Configure
         shell: bash
         run: |
