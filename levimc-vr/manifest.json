@@ -1,0 +1,9 @@
+{
+    "name": "${modName}",
+    "entry": "${modFile}",
+    "version": "${modVersion}",
+    "type": "native",
+    "platform": "${modPlatform}",
+    "author": "RZ",
+    "description": "VR for Minecraft Bedrock (client-only, works on servers without mods). Early spike: OpenXR session on the game's Direct3D 12 device."
+}
