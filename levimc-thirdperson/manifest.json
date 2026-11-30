@@ -1,0 +1,9 @@
+{
+    "name": "${modName}",
+    "entry": "${modFile}",
+    "version": "${modVersion}",
+    "type": "native",
+    "platform": "${modPlatform}",
+    "author": "RZ",
+    "description": "Dynamic third-person camera for LeviLauncher: replaces the vanilla third-person view (F5 / perspective button) with a configurable over-the-shoulder camera. Client-only, no behavior pack needed."
+}
